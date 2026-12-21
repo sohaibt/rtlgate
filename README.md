@@ -76,7 +76,7 @@ YAML locale files take `# rtlgate-ignore`. JSON has no comments, so isolate the 
     sarif_file: rtlgate.sarif
 ```
 
-The action uses the Node on the runner.
+The action sets up Node 22.
 
 ### Library
 

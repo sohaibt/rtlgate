@@ -16,19 +16,26 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        package-manager-cache: false
     - name: Build rtlgate
       shell: bash
-      run: cd "$GITHUB_ACTION_PATH" && npm ci --no-audit --no-fund
+      env:
+        RTLGATE_HOME: ${{ github.action_path }}
+      run: cd "$RTLGATE_HOME" && npm ci --no-audit --no-fund
     - name: Run rtlgate
       shell: bash
       env:
+        RTLGATE_HOME: ${{ github.action_path }}
         RTLGATE_PATHS: ${{ inputs.paths }}
         RTLGATE_MAX: ${{ inputs.max-issues }}
         RTLGATE_SARIF: ${{ inputs.sarif-file }}
       run: |
         set -f
         if [ -n "$RTLGATE_SARIF" ]; then
-          node "$GITHUB_ACTION_PATH/dist/src/cli.js" $RTLGATE_PATHS --max-issues "$RTLGATE_MAX" --format sarif --output "$RTLGATE_SARIF"
+          node "$RTLGATE_HOME/dist/src/cli.js" $RTLGATE_PATHS --max-issues "$RTLGATE_MAX" --format sarif --output "$RTLGATE_SARIF"
         else
-          node "$GITHUB_ACTION_PATH/dist/src/cli.js" $RTLGATE_PATHS --max-issues "$RTLGATE_MAX"
+          node "$RTLGATE_HOME/dist/src/cli.js" $RTLGATE_PATHS --max-issues "$RTLGATE_MAX"
         fi

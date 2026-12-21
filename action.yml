@@ -24,7 +24,7 @@ runs:
       shell: bash
       env:
         RTLGATE_HOME: ${{ github.action_path }}
-      run: npm ci --no-audit --no-fund --prefix "$RTLGATE_HOME"
+      run: cd "$RTLGATE_HOME" && npm ci --no-audit --no-fund
     - name: Run rtlgate
       shell: bash
       env:

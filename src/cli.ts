@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { corpusPath } from "./fixtures.js";
+import { parseDisableRules } from "./ignore.js";
 import { formatJson, formatSarif, formatText } from "./report.js";
 import { scanPaths } from "./scan.js";
 import { checkUrl } from "./runtime.js";
@@ -19,12 +22,16 @@ Options:
   --output <file>            write the report to a file instead of stdout
   --max-issues <n>           exit 1 when more than n issues are found (default: 0)
   --out-dir <dir>            screenshot folder for rtlgate url (default: rtlgate-screenshots)
+  --ignore <glob>            skip matching paths; repeatable. Also reads .rtlgateignore
+  --disable-rule <rule>      skip a rule; repeatable or comma-separated
+  -v, --version              print the version
   -h, --help                 show this help
 
 Ignore a deliberate exception with an rtlgate-ignore comment on the same line or the line above.
 Exit codes: 0 pass, 1 too many issues, 2 usage error.`;
 
 const FORMATS = new Map([["text", formatText], ["json", formatJson], ["sarif", formatSarif]]);
+const VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../package.json"), "utf8")).version;
 
 function fail(msg: string): never {
   process.stderr.write(`rtlgate: ${msg}\n`);
@@ -51,6 +58,9 @@ async function main(): Promise<void> {
         output: { type: "string" },
         "max-issues": { type: "string", default: "0" },
         "out-dir": { type: "string", default: "rtlgate-screenshots" },
+        ignore: { type: "string", multiple: true },
+        "disable-rule": { type: "string", multiple: true },
+        version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -59,12 +69,20 @@ async function main(): Promise<void> {
   }
   const { values, positionals } = parsed;
   if (values.help) return void process.stdout.write(HELP + "\n");
+  if (values.version) return void process.stdout.write(`${VERSION}\n`);
 
   const format = values.format!;
   const formatter = FORMATS.get(format);
   if (!formatter) fail(`unknown --format ${format} (use text, json or sarif)`);
   const max = Number(values["max-issues"]);
   if (!Number.isInteger(max) || max < 0) fail(`--max-issues must be a whole number, got ${values["max-issues"]}`);
+
+  let disableRules: string[] = [];
+  try {
+    disableRules = parseDisableRules(values["disable-rule"]);
+  } catch (e) {
+    fail((e as Error).message);
+  }
 
   if (positionals[0] === "fixtures") return void process.stdout.write(readFileSync(corpusPath, "utf8"));
 
@@ -78,14 +96,18 @@ async function main(): Promise<void> {
       fail(`runtime check failed: ${(e as Error).message.split("\n")[0]}`);
     }
     if (r.skipped) return void process.stdout.write(`rtlgate: runtime check skipped: ${r.skipped}\n`);
-    emit(formatter(r.issues), values.output);
+    const issues = r.issues.filter((issue) => !disableRules.includes(issue.rule));
+    emit(formatter(issues), values.output);
     if (format === "text") process.stdout.write(`screenshots: ${r.screenshots.join(", ")}\n`);
-    return gate(r.issues, max, format);
+    return gate(issues, max, format);
   }
 
   let issues: Issue[];
   try {
-    issues = scanPaths(positionals.length ? positionals : ["."]);
+    issues = scanPaths(positionals.length ? positionals : ["."], process.cwd(), {
+      ignore: values.ignore,
+      disableRules,
+    });
   } catch (e) {
     fail((e as Error).message);
   }

@@ -27,12 +27,15 @@ npx rtlgate                       # scan the current folder
 npx rtlgate src locales           # scan some paths
 npx rtlgate --max-issues 10       # pass while there are 10 issues or fewer
 npx rtlgate --format sarif --output rtlgate.sarif
+npx rtlgate --ignore "legacy/**" --disable-rule css-physical-property
 npx rtlgate url http://localhost:3000 --out-dir shots
 npx rtlgate fixtures > ar-corpus.json
+npx rtlgate --version
 ```
 
 Exit codes: `0` pass, `1` more than `--max-issues` issues (default 0), `2` usage error.
 `node_modules`, `.git`, `dist`, `build`, `out`, `.next`, `.nuxt`, `coverage` and `vendor` are skipped.
+`.rtlgateignore` and repeatable `--ignore <glob>` skip extra paths. Repeatable `--disable-rule <rule>` drops a known rule from static and runtime checks.
 
 Example output:
 

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { scanPaths } from "../src/scan.js";
 import { formatSarif, formatText } from "../src/report.js";
+import { loadIgnoreFile } from "../src/ignore.js";
 
 const CLI = new URL("../src/cli.js", import.meta.url).pathname;
 
@@ -80,4 +81,41 @@ test("CLI fixtures prints the corpus", () => {
   const out = run(["fixtures"], project());
   assert.equal(out.status, 0);
   assert.ok(JSON.parse(out.stdout).codeSwitched.length > 0);
+});
+
+test("CLI -v and --version print package version", () => {
+  const dir = project();
+  const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+  for (const flag of ["-v", "--version"]) {
+    const out = run([flag], dir);
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, `${version}\n`);
+  }
+});
+
+test(".rtlgateignore skips blanks, comments, directories and globs", () => {
+  const dir = project();
+  mkdirSync(join(dir, "legacy"));
+  writeFileSync(join(dir, "legacy/old.css"), ".c { margin-left: 2px; }\n");
+  writeFileSync(join(dir, "src/skip.css"), ".d { padding-right: 1px; }\n");
+  writeFileSync(join(dir, ".rtlgateignore"), "\n# comment\n./legacy/\n*.skip.css\nsrc/skip.css\n");
+  assert.deepEqual(loadIgnoreFile(dir), ["legacy", "*.skip.css", "src/skip.css"]);
+  const issues = scanPaths(["."], dir);
+  assert.deepEqual(issues.map((i) => i.file).sort(), ["src/app.css", "src/index.html", "src/locales/ar.json"]);
+});
+
+test("repeatable --ignore and --disable-rule work with json, sarif and --max-issues", () => {
+  const dir = project();
+  const ignored = run([".", "--ignore", "src/app.css", "--ignore", "src/index.html", "--format", "json", "--max-issues", "1"], dir);
+  assert.equal(ignored.status, 0, ignored.stderr);
+  assert.equal(JSON.parse(ignored.stdout).length, 1);
+  const disabled = run([".", "--disable-rule", "css-physical-property,tw-directional-utility", "--disable-rule", "locale-bidi-unisolated", "--format", "sarif", "--max-issues", "0"], dir);
+  assert.equal(disabled.status, 0, disabled.stderr);
+  assert.equal(JSON.parse(disabled.stdout).runs[0].results.length, 0);
+});
+
+test("unknown --disable-rule exits 2", () => {
+  const out = run([".", "--disable-rule", "not-a-rule"], project());
+  assert.equal(out.status, 2);
+  assert.match(out.stderr, /unknown --disable-rule not-a-rule/);
 });

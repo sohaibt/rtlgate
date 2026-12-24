@@ -12,6 +12,10 @@ export const KNOWN_RULES = [
   "runtime-clipped-text",
 ] as const;
 
+function normalizePattern(pattern: string): string {
+  return pattern.trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+}
+
 export function loadIgnoreFile(cwd = process.cwd()): string[] {
   const file = join(cwd, ".rtlgateignore");
   if (!existsSync(file)) return [];
@@ -19,7 +23,8 @@ export function loadIgnoreFile(cwd = process.cwd()): string[] {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"))
-    .map((line) => line.replace(/^\.\//, "").replace(/\/$/, ""));
+    .map(normalizePattern)
+    .filter(Boolean);
 }
 
 function escapeRegex(text: string): string {
@@ -31,9 +36,13 @@ function globToRegExp(glob: string): RegExp {
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i];
     if (ch === "*" && glob[i + 1] === "*") {
-      out += ".*";
       i += 1;
-      if (glob[i + 1] === "/") i += 1;
+      if (glob[i + 1] === "/") {
+        out += "(?:.*/)?";
+        i += 1;
+      } else {
+        out += ".*";
+      }
     } else if (ch === "*") out += "[^/]*";
     else if (ch === "?") out += "[^/]";
     else out += escapeRegex(ch);
@@ -41,7 +50,9 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(out + "$");
 }
 
-function matchesPattern(relPath: string, pattern: string): boolean {
+function matchesPattern(relPath: string, rawPattern: string): boolean {
+  const pattern = normalizePattern(rawPattern);
+  if (!pattern) return false;
   const posix = relPath.replace(/\\/g, "/");
   const re = globToRegExp(pattern);
   if (!pattern.includes("/")) {
@@ -49,12 +60,15 @@ function matchesPattern(relPath: string, pattern: string): boolean {
     return posix.split("/").some((segment) => re.test(segment));
   }
   if (re.test(posix)) return true;
-  return posix.startsWith(pattern.endsWith("/") ? pattern : `${pattern}/`) && !pattern.includes("*") && !pattern.includes("?");
+  return posix.startsWith(`${pattern}/`) && !pattern.includes("*") && !pattern.includes("?");
 }
 
 export function isIgnored(relPath: string, patterns: string[]): boolean {
   const posix = relPath.replace(/\\/g, "/").replace(/^\.\//, "");
-  return patterns.some((pattern) => matchesPattern(posix, pattern) || posix === pattern || posix.startsWith(`${pattern}/`));
+  return patterns.some((raw) => {
+    const pattern = normalizePattern(raw);
+    return Boolean(pattern) && (matchesPattern(posix, pattern) || posix === pattern || posix.startsWith(`${pattern}/`));
+  });
 }
 
 export function parseDisableRules(values: string[] | undefined): string[] {

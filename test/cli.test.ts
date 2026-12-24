@@ -106,10 +106,19 @@ test(".rtlgateignore skips blanks, comments, directories and globs", () => {
 
 test("repeatable --ignore and --disable-rule work with json, sarif and --max-issues", () => {
   const dir = project();
-  const ignored = run([".", "--ignore", "src/app.css", "--ignore", "src/index.html", "--format", "json", "--max-issues", "1"], dir);
+  mkdirSync(join(dir, "legacy"));
+  mkdirSync(join(dir, "mylegacy"));
+  writeFileSync(join(dir, "legacy/old.css"), ".x { margin-left: 1px; }\n");
+  writeFileSync(join(dir, "mylegacy/keep.css"), ".y { margin-left: 1px; }\n");
+  const globbed = scanPaths(["."], dir, { ignore: ["**/legacy/*.css"], loadIgnoreFile: false });
+  assert.ok(!globbed.some((i) => i.file === "legacy/old.css"));
+  assert.ok(globbed.some((i) => i.file === "mylegacy/keep.css"));
+  const normalized = scanPaths(["."], dir, { ignore: ["./legacy/", "./mylegacy/"], loadIgnoreFile: false });
+  assert.equal(normalized.length, 3);
+  const ignored = run([".", "--ignore", "./legacy/", "--ignore", "./mylegacy/", "--ignore", "src/app.css", "--ignore", "src/index.html", "--format", "json", "--max-issues", "1"], dir);
   assert.equal(ignored.status, 0, ignored.stderr);
   assert.equal(JSON.parse(ignored.stdout).length, 1);
-  const disabled = run([".", "--disable-rule", "css-physical-property,tw-directional-utility", "--disable-rule", "locale-bidi-unisolated", "--format", "sarif", "--max-issues", "0"], dir);
+  const disabled = run([".", "--ignore", "./legacy/", "--ignore", "./mylegacy/", "--disable-rule", "css-physical-property,tw-directional-utility", "--disable-rule", "locale-bidi-unisolated", "--format", "sarif", "--max-issues", "0"], dir);
   assert.equal(disabled.status, 0, disabled.stderr);
   assert.equal(JSON.parse(disabled.stdout).runs[0].results.length, 0);
 });
